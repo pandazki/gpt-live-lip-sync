@@ -1,3 +1,4 @@
+import { PartMotion } from "./parts.js";
 import { makeHead, compileProgram } from "./head-stage.js";
 import { validateRig, rigId, tracePatch, cells } from "./character.js";
 const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -201,7 +202,15 @@ function makeMesh(atlas, patches, stage) {
     pressure = at("pressure"),
     lift = at("lift");
   const head = stage
-    ? makeHead(gl, stage.star, stage.head, stage.rect, width, height)
+    ? makeHead(
+        gl,
+        stage.star,
+        stage.head,
+        stage.rect,
+        width,
+        height,
+        stage.parts,
+      )
     : null;
   return {
     name: "mesh",
@@ -275,10 +284,11 @@ export function articulate(s, amount = 1, cheer = 0) {
   return { open, weights: Float32Array.from(w), lift: open * 11 + o * 3 };
 }
 export class Plush {
-  static async create(target) {
-    const id = rigId(
-      new URLSearchParams(location.search).get("character") || "star",
-    );
+  static async create(
+    target,
+    character = new URLSearchParams(location.search).get("character") || "star",
+  ) {
+    const id = rigId(character);
     const path = "./characters/" + id + "/";
     const [star, sheet, rig] = await Promise.all([
       image(path + "body.png"),
@@ -308,12 +318,21 @@ export class Plush {
       scale,
     };
     let artist;
+    const stage =
+      rig.head || rig.parts?.length
+        ? {
+            target,
+            star,
+            head: rig.head ?? { pivotX: 0, pivotY: 0, depth: 0 },
+            rect,
+            parts: rig.parts,
+          }
+        : null;
     try {
-      const stage = rig.head ? { target, star, head: rig.head, rect } : null;
       artist = makeMesh(sheet, patches, stage);
     } catch (e) {
       console.warn(e);
-      if (rig.head && !target.getContext("2d")) {
+      if (stage && !target.getContext("2d")) {
         const replacement = target.cloneNode(false);
         target.replaceWith(replacement);
         target = replacement;
@@ -329,6 +348,8 @@ export class Plush {
     this.target = target;
     this.rect = rect;
     this.present = artist.present;
+    if (this.present && rig.parts?.length)
+      this.parts = new PartMotion(rig.parts);
     if (!this.present) {
       this.ctx = target.getContext("2d");
       this.poses = new Map();
@@ -336,14 +357,25 @@ export class Plush {
     }
     this.paint({ open: 0, round: 0, wide: 0, level: 0, hiss: 0 });
   }
-  paint(s, amount = 1, cheer = 0, pose = null) {
+  paint(
+    s,
+    amount = 1,
+    cheer = 0,
+    pose = null,
+    dt = 1 / 60,
+    accent = pose?.pitch,
+  ) {
     const f = articulate(s, amount, cheer);
     const rest = f.weights[0] > 0.99999 ? 0 : f.weights[5] > 0.99999 ? 5 : null;
     const changed = rest === null || rest !== this.idle;
     this.idle = rest;
     if (this.present) {
       if (changed) this.artist.draw(f);
-      this.present(pose, changed);
+      this.present(
+        pose,
+        changed,
+        this.parts?.update(dt, pose, s.level, cheer, accent),
+      );
       return;
     }
     if (!changed) return;

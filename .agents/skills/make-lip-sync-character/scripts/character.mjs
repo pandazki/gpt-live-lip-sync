@@ -17,7 +17,7 @@ const library = fileURLToPath(
 const side = 512;
 const usage = `npm run character -- check <id>
 npm run character -- add <id> <body.png> <mouths.png|patch-folder> <x> <y> <width> "<name>"
-  [--profile thin|plush] [--head <pivotX> <pivotY> <depth> [--lock-y <shoulderY>]]
+  [--profile thin|plush] [--head <pivotX> <pivotY> <depth> [--lock-y <shoulderY>]] [--parts <parts.json>]
 Omit --head for a fixed portrait. Set --lock-y for a torso, or omit it for a floating mascot.`;
 
 async function readPNG(path, kind) {
@@ -137,7 +137,7 @@ async function main(args) {
   const sheet = await atlas(adding ? atlasPath : join(dir, "mouths.png"));
   check(body, sheet, rig);
   const mode = !rig.head
-    ? "mouth only"
+    ? "fixed"
     : rig.head.lockY == null
       ? "mascot"
       : "portrait";
@@ -148,6 +148,9 @@ async function main(args) {
       mode +
       (rig.head ? " · speech gestures + breathing" : ""),
   );
+  for (const { id, driver, regions } of rig.parts ?? []) {
+    console.log(id + " · " + driver + " · " + regions.length + " region(s)");
+  }
   if (adding) {
     try {
       await mkdir(dir);

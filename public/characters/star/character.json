@@ -9,5 +9,64 @@
     "pivotX": 628,
     "pivotY": 810,
     "depth": 234
-  }
+  },
+  "parts": [
+    {
+      "id": "eyes",
+      "label": "眨眼",
+      "driver": "blink",
+      "regions": [
+        {
+          "rect": [432, 526, 130, 188],
+          "feather": [15, 12],
+          "shape": "ellipse",
+          "scale": [1, 0.11],
+          "move": [0, 4],
+          "bend": 20,
+          "swatch": [387, 550, 38, 142]
+        },
+        {
+          "rect": [701, 529, 125, 186],
+          "feather": [15, 12],
+          "shape": "ellipse",
+          "scale": [1, 0.11],
+          "move": [0, 3],
+          "bend": 20,
+          "swatch": [832, 550, 38, 142]
+        }
+      ]
+    },
+    {
+      "id": "brows",
+      "label": "挑眉",
+      "driver": "accent",
+      "regions": [
+        {
+          "rect": [353, 344, 248, 155],
+          "feather": [44, 43],
+          "move": [0, -14],
+          "rotate": -3
+        },
+        {
+          "rect": [650, 344, 248, 155],
+          "feather": [44, 43],
+          "move": [0, -12],
+          "rotate": 2
+        }
+      ]
+    },
+    {
+      "id": "tip",
+      "label": "星尖",
+      "driver": "swing",
+      "regions": [
+        {
+          "rect": [475, 6, 301, 170],
+          "feather": [115, 138],
+          "pivot": [626, 316],
+          "rotate": 3.4
+        }
+      ]
+    }
+  ]
 }

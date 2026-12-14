@@ -6,7 +6,7 @@ const el = (id) => document.getElementById(id),
     if (el(id).textContent !== msg) el(id).textContent = msg;
   };
 const options = ["sample", "chat", "live", "choose"];
-let actor,
+let actors,
   run,
   liveEnabled = false,
   cheer = 0,
@@ -16,17 +16,64 @@ let actor,
   prev = 0;
 const pose = new HeadPose();
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-function motionSwitch(id) {
-  const button = el(id);
+function motionSwitch(button, onChange = () => {}) {
   const on = () => button.getAttribute("aria-checked") === "true";
-  const set = (value) => button.setAttribute("aria-checked", String(value));
+  const set = (value) => {
+    button.setAttribute("aria-checked", String(value));
+    onChange(value);
+  };
   set(!reduceMotion.matches);
   reduceMotion.addEventListener("change", (e) => set(!e.matches));
   button.onclick = () => set(!on());
   return on;
 }
-const motion = motionSwitch("motion"),
-  breathing = motionSwitch("breathing");
+const motion = motionSwitch(el("motion")),
+  breathing = motionSwitch(el("breathing"));
+
+// Compare any two installed characters with one audio clock and one set of cues.
+function partControls(actors) {
+  const container = el("parts");
+  const groups = new Map();
+  for (const actor of actors) {
+    if (!actor.parts) continue;
+    for (const part of actor.rig.parts) {
+      const key =
+        actors.length > 1 && part.driver !== "manual" ? part.driver : part;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({ ...part, motion: actor.parts });
+    }
+  }
+  container.hidden = !groups.size;
+  for (const group of groups.values()) {
+    const labels = [...new Set(group.map((p) => p.label))];
+    const label =
+      labels.length > 1 && group[0].driver === "swing"
+        ? "摆动"
+        : labels.join(" / ");
+    const item = document.createElement("div");
+    item.className = "part";
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.textContent = label;
+    trigger.title = "预览" + labels.join("和");
+    trigger.setAttribute("aria-label", trigger.title);
+    trigger.onclick = () => group.forEach((p) => p.motion.preview(p.id));
+    item.append(trigger);
+    container.append(item);
+    if (group[0].driver === "manual") continue;
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "motion-toggle";
+    toggle.title = "自动" + label;
+    toggle.setAttribute("aria-label", toggle.title);
+    toggle.setAttribute("role", "switch");
+    toggle.append(document.createElement("span"));
+    motionSwitch(toggle, (value) =>
+      group.forEach((p) => p.motion.enable(p.id, value)),
+    );
+    item.append(toggle);
+  }
+}
 const rest = { open: 0, level: 0, hiss: 0, wide: 0, round: 0 };
 // Keep the last displayed mouth for a brief release on an abrupt stop.
 let expression = rest,
@@ -112,11 +159,11 @@ const captions = (q, a) => {
 function buttons() {
   document.body.classList.toggle("on", !!run);
   for (const b of choices)
-    b.disabled = !actor || run?.kind === "live" || run?.kind === "choose";
+    b.disabled = !actors || run?.kind === "live" || run?.kind === "choose";
   for (const key of options) {
     const active = run?.kind === key;
     el(key).disabled =
-      !actor || (!!run && !active) || (key === "live" && !liveEnabled);
+      !actors || (!!run && !active) || (key === "live" && !liveEnabled);
     el(key).classList.toggle("active", active);
     set(
       key,
@@ -359,7 +406,7 @@ function loop(ms) {
   const r = run,
     dt = Math.min(0.08, (ms - last) / 1000);
   last = ms;
-  if (!actor) return;
+  if (!actors) return;
   const time = r ? r.ctx.currentTime : 0;
   let s = r ? r.track.sample(time) : rest;
   if (release) {
@@ -375,14 +422,20 @@ function loop(ms) {
   expression = s;
   cheer += (Number(smile) - cheer) * (1 - Math.exp(-dt / 0.078));
   if (Math.abs(cheer - Number(smile)) < 0.001) cheer = Number(smile);
-  const moving = actor.present && motion();
-  const target = moving && r ? r.track.pose(time) : null;
-  actor.paint(
-    s,
-    amount,
-    cheer,
-    pose.update(target, dt, s.level > 0.06, !!actor.present && breathing()),
-  );
+  const head = actors.some((actor) => actor.present && actor.rig.head);
+  const cue = r ? r.track.pose(time) : null;
+  const target = head && motion() ? cue : null;
+  pose.update(target, dt, s.level > 0.06, head && breathing());
+  for (const actor of actors) {
+    actor.paint(
+      s,
+      amount,
+      cheer,
+      actor.rig.head ? pose : null,
+      dt,
+      cue?.pitch ?? 0,
+    );
+  }
   if (r && Number.isFinite(r.at)) {
     const t = Math.max(0, time - r.at);
     set(
@@ -422,11 +475,39 @@ function loop(ms) {
 }
 async function boot() {
   try {
-    actor = await Plush.create(el("actor"));
-    document.querySelector("h1").textContent = actor.rig.name;
-    document.title = actor.rig.name + " · GPT Live Lip Sync";
-    el("actor").setAttribute("aria-label", actor.rig.name);
-    el("motion").hidden = el("breathing").hidden = !actor.present;
+    const params = new URLSearchParams(location.search);
+    const main = params.get("character") || "star",
+      other = params.get("with");
+    const ids = other ? [main, other] : [main];
+    const stage = el("actor").parentNode;
+    stage.classList.toggle("pair", !!other);
+    const pair = el("compare");
+    pair.href = other
+      ? "?character=" + encodeURIComponent(main)
+      : "?character=" +
+        encodeURIComponent(main) +
+        "&with=" +
+        (main === "star" ? "clay" : "star");
+    pair.textContent = other ? "单独预览" : "同框对比";
+    actors = await Promise.all(
+      ids.map(async (id, i) => {
+        const target = i ? el("actor").cloneNode(false) : el("actor");
+        if (i) {
+          target.removeAttribute("id");
+          stage.append(target);
+        }
+        const actor = await Plush.create(target, id);
+        actor.target.setAttribute("aria-label", actor.rig.name);
+        return actor;
+      }),
+    );
+    const title = actors.map((a) => a.rig.name).join(" × ");
+    document.querySelector("h1").textContent = title;
+    document.title = title + " · GPT Live Lip Sync";
+    el("motion").hidden = el("breathing").hidden = !actors.some(
+      (a) => a.present && a.rig.head,
+    );
+    partControls(actors);
     await status();
     set("state", "准备好了");
     requestAnimationFrame(loop);

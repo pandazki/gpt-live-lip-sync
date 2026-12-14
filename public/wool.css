@@ -40,7 +40,7 @@ main {
   width: min(85%, 77svh);
   position: relative;
 }
-#actor {
+.stage canvas {
   width: 100%;
   display: block;
   filter: drop-shadow(1px 15px 15px #37386616);
@@ -412,5 +412,143 @@ output {
   .motion-toggle,
   #mood {
     padding-inline: 7px;
+  }
+}
+
+#parts:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 500;
+}
+#parts > span {
+  margin-right: auto;
+  padding-right: 6px;
+}
+.part {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 12px;
+  background: #f0f1f9;
+}
+.part button {
+  background: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 11px 6px 11px 12px;
+  color: var(--blue);
+  font-size: 14px;
+  line-height: 18px;
+  border-radius: 10px;
+}
+.part .motion-toggle {
+  padding: 12px 11px 12px 5px;
+}
+.part button:first-child:before {
+  content: "";
+  border-left: 7px solid currentColor;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  margin-right: 6px;
+}
+.part button:enabled:hover {
+  background-color: #e0e3f8;
+}
+@media (min-width: 811px) and (max-width: 1220px), (max-width: 480px) {
+  #parts > span {
+    flex-basis: 100%;
+    font-size: 14px;
+  }
+  #parts:not([hidden]) {
+    gap: 6px;
+  }
+  .part button {
+    font-size: 13px;
+    padding-left: 9px;
+  }
+  .part .motion-toggle {
+    padding-left: 4px;
+    padding-right: 8px;
+  }
+}
+@media (max-width: 345px) {
+  .part button:first-child:before {
+    display: none;
+  }
+}
+.panel {
+  container-type: inline-size;
+}
+@container (max-width: 295px) {
+  .part button:first-child:before {
+    display: none;
+  }
+  .part button:first-child {
+    padding-inline: 8px 3px;
+  }
+  .part .motion-toggle {
+    padding-inline: 3px 8px;
+  }
+}
+
+#compare {
+  margin-left: auto;
+  color: var(--blue);
+  font-size: 14px;
+  text-underline-offset: 4px;
+  letter-spacing: normal;
+}
+.stage.pair {
+  width: min(98%, 135svh);
+  display: flex;
+  align-items: center;
+}
+.stage.pair canvas {
+  width: 50%;
+}
+h1 {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 810px) {
+  .stage.pair {
+    width: min(98%, 64svh);
+  }
+  #compare {
+    font-size: 13px;
+  }
+  h1 {
+    font-size: clamp(24px, 6.9vw, 31px);
+  }
+}
+@container (max-width:345px) {
+  .eyebrow {
+    font-size: 13px;
+    gap: 7px;
+  }
+  #compare {
+    font-size: 12px;
+  }
+  h1 {
+    font-size: clamp(20px, 8.3cqw, 28px);
+  }
+}
+@media (max-width: 810px) {
+  .panel {
+    display: flex;
+    flex-direction: column;
+  }
+  .panel > .eyebrow,
+  .panel > h1 {
+    order: -2;
+  }
+  #parts {
+    order: -1;
+    margin: 6px 0;
+  }
+  #parts > span {
+    position: absolute;
+    clip-path: inset(100%);
   }
 }

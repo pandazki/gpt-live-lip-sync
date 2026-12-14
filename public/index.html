@@ -52,6 +52,7 @@
           <svg viewBox="0 0 32 28">
             <path d="M2 10v8m7-13v18m7-21v24m7-19v14m7-11v8" /></svg
           ><span id="vname">Juni</span> <b>·</b> GPT-Live 1.1
+          <a id="compare"></a>
         </div>
         <h1>毛绒星星</h1>
         <div class="voices" role="group" aria-label="选择音色">
@@ -82,6 +83,14 @@
             value="105"
             step="5"
           /><output for="amount" id="value">105%</output>
+        </div>
+        <div
+          id="parts"
+          role="group"
+          aria-label="局部动作，点击名称预览，开关控制自动播放"
+          hidden
+        >
+          <span>动作预览</span>
         </div>
         <div class="file">
           <button id="choose" disabled>选本地音频试听</button

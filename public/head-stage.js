@@ -1,3 +1,4 @@
+import { partMesh, partSteps } from "./parts.js";
 // A shallow head volume is attached to a fixed torso. The coordinates are
 // in the same space as the artwork and the mouth, so the mouth cannot slide.
 export function headGrid(head, w, h, steps = 48) {
@@ -68,16 +69,23 @@ const vertex = `#version 300 es
 precision highp float;
 layout(location=0) in vec4 point;
 layout(location=1) in vec2 inhale;
+layout(location=2) in vec2 localOffset;
+layout(location=3) in vec4 swatch;
+out vec4 material;
+out vec2 local;
 uniform float breath;
 uniform vec2 size, pivot, angle;
 out vec2 uv;
 void main() {
   uv=point.xy;
-  vec3 p=vec3(uv*size-pivot,point.z);
+  vec2 xy=uv*size+localOffset;
+  material=swatch;
+  local=xy;
+  vec3 p=vec3(xy-pivot,point.z);
   vec2 c=cos(angle),s=sin(angle);
   float y=c.x*p.y+s.x*p.z;
   vec2 rotated=vec2(c.y*p.x-s.y*y,s.y*p.x+c.y*y);
-  vec2 pos=uv+(rotated-p.xy)*point.w/size + breath*inhale;
+  vec2 pos=uv+(localOffset+(rotated-p.xy)*point.w)/size + breath*inhale;
   gl_Position=vec4(pos.x*2.-1.,1.-pos.y*2.,0.,1.);
 }`;
 const fragment = `#version 300 es
@@ -85,9 +93,22 @@ precision highp float;
 uniform sampler2D art, lips;
 uniform vec4 rect;
 in vec2 uv;
+in vec4 material;
+in vec2 local;
+uniform vec2 size;
 out vec4 color;
 void main(){
   color=texture(art,uv);
+  // Stretching short fibers into long streaks breaks the illusion of a soft
+  // surface. Tile a clean piece of the same material in local pixel space.
+  float compression=length(dFdy(uv*size));
+  if(material.z>0. && compression<.76){
+    vec2 f=local+vec2(.17*local.y,.41*local.x);
+    vec2 tile=1.-abs(mod(f/material.zw,2.)-1.);
+    vec2 source=(material.xy+tile*material.zw)/size;
+    float amount=.74*(1.-smoothstep(.16,.76,compression));
+    color=mix(color,textureLod(art,source,0.),amount);
+  }
   vec2 p=(uv-rect.xy)/rect.zw;
   if(any(lessThan(p,vec2(0.)))||any(greaterThan(p,vec2(1.))))return;
   p.y=1.-p.y;
@@ -126,14 +147,38 @@ export function compileProgram(gl, vertex, fragment) {
 
 // Body and mouth are drawn on the same GPU. The mouth lives in a small
 // framebuffer. Neither its pixels nor the body need to be read back by JS.
-export function makeHead(gl, image, head, rect, lipWidth, lipHeight) {
+export function makeHead(
+  gl,
+  image,
+  head,
+  rect,
+  lipWidth,
+  lipHeight,
+  parts = [],
+) {
   const program = compileProgram(gl, vertex, fragment);
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
   const w = image.width,
     h = image.height;
   gl.activeTexture(gl.TEXTURE1);
-  const { vertices, indices, breathing } = headGrid(head, w, h);
+  const steps = parts.length ? partSteps : 48;
+  const { vertices, indices, breathing } = headGrid(head, w, h, steps);
+  let deformation, offsets;
+  if (parts.length) {
+    deformation = partMesh(parts, w, h, steps);
+    offsets = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, offsets);
+    gl.bufferData(gl.ARRAY_BUFFER, deformation.data, gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(2);
+    if (deformation.swatches) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, deformation.swatches, gl.STATIC_DRAW);
+      gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 0, 0);
+      gl.enableVertexAttribArray(3);
+    }
+  }
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
   gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
@@ -203,7 +248,16 @@ export function makeHead(gl, image, head, rect, lipWidth, lipHeight) {
     lastBreath = NaN;
   return {
     framebuffer,
-    present(pose, changed) {
+    present(pose, changed, values) {
+      if (deformation?.update(values)) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, offsets);
+        gl.bufferSubData(
+          gl.ARRAY_BUFFER,
+          deformation.band.byteOffset,
+          deformation.band,
+        );
+        changed = true;
+      }
       const { pitch = 0, roll = 0, breath = 0 } = pose || {};
       // At rest, skip displacements smaller than a fraction of a pixel.
       if (

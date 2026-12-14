@@ -1,17 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { makeRig } from "../.agents/skills/make-lip-sync-character/scripts/rig.mjs";
 import { validateRig } from "../public/character.js";
-const example = (id) =>
-  JSON.parse(
-    readFileSync(
-      new URL(
-        "../public/characters/" + id + "/character.json",
-        import.meta.url,
-      ),
-    ),
+const source = (id) =>
+  fileURLToPath(
+    new URL("../public/characters/" + id + "/character.json", import.meta.url),
   );
+const example = (id) => JSON.parse(readFileSync(source(id), "utf8"));
 test("the skill can reproduce both shipped rigs", () => {
   const clay = makeRig("卷发女孩", "618", "605", "79", [
     "--profile",
@@ -22,12 +19,16 @@ test("the skill can reproduce both shipped rigs", () => {
     "218",
     "--lock-y",
     "812",
+    "--parts",
+    source("clay"),
   ]);
   const star = makeRig("毛绒星星", "628", "860", "204", [
     "--head",
     "628",
     "810",
     "234",
+    "--parts",
+    source("star"),
   ]);
   assert.deepEqual(validateRig(clay, 1254, 1254), example("clay"));
   assert.deepEqual(validateRig(star, 1254, 1254), example("star"));

@@ -11,5 +11,70 @@
     "pivotY": 662,
     "depth": 218,
     "lockY": 812
-  }
+  },
+  "parts": [
+    {
+      "id": "eyes",
+      "label": "眨眼",
+      "driver": "blink",
+      "regions": [
+        {
+          "rect": [522, 442, 56, 75],
+          "feather": [11, 22],
+          "shape": "ellipse",
+          "scale": [1, 0.135],
+          "move": [0, 5],
+          "bend": 6
+        },
+        {
+          "rect": [657, 442, 55, 75],
+          "feather": [12, 22],
+          "shape": "ellipse",
+          "scale": [1, 0.135],
+          "move": [0, 5],
+          "bend": 6
+        }
+      ]
+    },
+    {
+      "id": "brows",
+      "label": "挑眉",
+      "driver": "accent",
+      "regions": [
+        {
+          "rect": [496, 386, 86, 38],
+          "feather": [18, 21],
+          "move": [0, -10],
+          "rotate": -3
+        },
+        {
+          "rect": [651, 386, 88, 38],
+          "feather": [22, 21],
+          "move": [0, -7],
+          "rotate": 2
+        }
+      ]
+    },
+    {
+      "id": "hoops",
+      "label": "耳环",
+      "driver": "swing",
+      "regions": [
+        {
+          "rect": [277, 590, 144, 123],
+          "feather": [25, 38],
+          "slant": 0.56,
+          "pivot": [409, 565],
+          "rotate": 3.8
+        },
+        {
+          "rect": [819, 590, 144, 123],
+          "feather": [25, 38],
+          "slant": -0.56,
+          "pivot": [833, 565],
+          "rotate": 3.5
+        }
+      ]
+    }
+  ]
 }

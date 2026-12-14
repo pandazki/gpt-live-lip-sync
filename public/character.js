@@ -1,3 +1,4 @@
+import { validateParts } from "./parts.js";
 // Coordinates are measured in the original artwork, not in CSS pixels.
 export function validateRig(rig, width, height) {
   if (
@@ -37,6 +38,7 @@ export function validateRig(rig, width, height) {
     )
       throw Error("Check the head pivot, depth and shoulder line.");
   }
+  if (rig.parts !== undefined) validateParts(rig.parts, width, height);
   return rig;
 }
 export function rigId(text) {

@@ -1,6 +1,6 @@
 ---
 name: make-lip-sync-character
-description: Create, import or repair a character for gpt-live-lip-sync from a reference image, a brief or existing PNGs. Use for 自制角色素材、无嘴底图、六格嘴型、细线嘴、说话头动、待机呼吸、肩膀固定 and mouth alignment. Covers both human portraits and floating mascots.
+description: Create, import or repair a character for gpt-live-lip-sync from a reference image, a brief or existing PNGs. Use for 自制角色素材、无嘴底图、六格嘴型、细线嘴、说话头动、待机呼吸、眨眼、挑眉、耳环摆动、局部动作 and mouth alignment. Covers both human portraits and floating mascots.
 ---
 
 # 制作会说话的角色
@@ -35,11 +35,13 @@ description: Create, import or repair a character for gpt-live-lip-sync from a r
 - `--lock-y Y` 放在转轴下方、衣领上方，给脖子留过渡区。它限制点头对躯干的影响，呼吸仍能带动肩胸。
 - 角色复用播放器的动作时序。语音重音触发短促点头，呼吸持续计时，开口时幅度逐渐减小。不要用逐帧音量直接旋转头像，也不要为每个字加一次动作。
 
+局部动作可选。要让眼睛、眉毛、耳环或其他部位单独活动，先读[动作区域和挂点](references/parts.md)。按实测坐标写 `parts`，同一套驱动可绑定到不同角色。只做口型、点头和呼吸时可省略 `--parts`。
+
 首次使用执行 `npm ci`。以下命令可直接用内置素材复现两类配置。制作自己的角色时只执行匹配的一条，将 id、路径、标题和坐标替换为实测值。
 
 ```sh
-npm run character -- add portrait public/characters/clay/body.png public/characters/clay/mouths.png 618 605 79 "卷发女孩" --profile thin --head 618 662 218 --lock-y 812
-npm run character -- add mascot public/characters/star/body.png public/characters/star/mouths.png 628 860 204 "毛绒星星" --head 628 810 234
+npm run character -- add portrait public/characters/clay/body.png public/characters/clay/mouths.png 618 605 79 "卷发女孩" --profile thin --head 618 662 218 --lock-y 812 --parts public/characters/clay/character.json
+npm run character -- add mascot public/characters/star/body.png public/characters/star/mouths.png 628 860 204 "毛绒星星" --head 628 810 234 --parts public/characters/star/character.json
 ```
 
 脚本通过轮廓和坐标检查后才会写入 `public/characters/<id>/`，已有 id 不会被覆盖。调整位置只需改新角色的 `character.json`。用 `npm run character -- check <id>` 复查，运行 `npm start` 或复用已有服务器，打开服务地址后加 `/?character=<id>`。用 `npm run character -- --help` 查参数。
@@ -48,9 +50,10 @@ npm run character -- add mascot public/characters/star/body.png public/character
 
 选择 Juni，点击「播放对话」。依次测试以下组合。
 
-1. 两个开关都关掉。切换微笑再试听，检查双嘴、残影、漏底、边缘锐度和嘴型跳色。
+1. 关掉所有自动动作。切换微笑再试听，检查双嘴、残影、漏底、边缘锐度和嘴型跳色。
 2. 只开「说话头动」。检查嘴和脸是否同步，女孩的衣领是否固定，星星的动作是否克制。若脖子被拉扯，拉开转轴与固定线的距离。
 3. 只开「待机呼吸」。观察至少两个周期。人像应以肩胸起伏为主，悬浮角色应轻微舒展。若整张图上下漂移，检查是否误省略了固定线。
-4. 全开，观察开始说话、停顿、中途按停止和重新播放。检查是否突跳、闪白、裁掉头顶或重置姿态。没有开关时先检查角色是否包含 `head` 和浏览器是否能使用 WebGL 2。系统开启「减少动态效果」时两个开关默认关闭。
+4. 全开，观察开始说话、停顿、中途按停止和重新播放。检查是否突跳、闪白、裁掉头顶或重置姿态。没有开关时先检查角色是否包含 `head` 和浏览器是否能使用 WebGL 2。系统开启「减少动态效果」时所有自动动作默认关闭。
+5. 有局部动作时，逐个点名称预览，检查动作结束是否回到原图。用 `/?character=<id>&with=star` 对比同一条音轨和动作。星星自身可用 `&with=clay`。
 
 交付角色目录、预览链接、检查结果和未验证项。保留用户原始参考图。换图无需改动通话人设或录音。
