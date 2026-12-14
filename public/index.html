@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GPT Live Lip Sync</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="wool.css" />
+  <main>
+    <section class="scene" aria-label="角色预览">
+      <div class="badge">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M8 8Q12-4 16 8Q29 9 19 16Q21 29 12 21Q1 29 5 16Q-5 9 8 8" />
+        </svg>
+        GPT Live Lip Sync
+      </div>
+      <div id="state" role="status">准备中</div>
+      <div class="stage">
+        <canvas
+          id="actor"
+          aria-label="语音角色"
+          width="1254"
+          height="1254"
+        ></canvas>
+      </div>
+      <div class="sceneswitch">
+        <button id="mood" aria-pressed="false">换个笑脸</button>
+      </div>
+    </section>
+    <section class="desk">
+      <div class="panel">
+        <div class="eyebrow">
+          <svg viewBox="0 0 32 28">
+            <path d="M2 10v8m7-13v18m7-21v24m7-19v14m7-11v8" /></svg
+          ><span id="vname">Juni</span> <b>·</b> GPT-Live 1.1
+        </div>
+        <h1>星星值夜班</h1>
+        <div class="voices" role="group" aria-label="选择音色">
+          <button data-voice="juni" aria-pressed="true">Juni · 首选</button
+          ><button data-voice="coral" aria-pressed="false">Coral</button
+          ><button data-voice="harema" aria-pressed="false">Harema</button>
+        </div>
+        <div class="dialogue" aria-live="polite">
+          <p id="question"></p>
+          <p id="answer">我没生气。这眉毛是缝上去的，出厂设置。</p>
+        </div>
+        <div class="sound">
+          <canvas id="bars" width="900" height="80"></canvas
+          ><time id="clock">00:00</time>
+        </div>
+        <div class="buttons">
+          <button id="sample" class="main" disabled>▶　试听声音</button
+          ><button id="chat" disabled>播放对话</button>
+        </div>
+        <button id="live" class="call" disabled>开始实时通话</button>
+        <div class="option">
+          <label for="amount">嘴型幅度</label
+          ><input
+            id="amount"
+            type="range"
+            min="45"
+            max="125"
+            value="95"
+            step="5"
+          /><output for="amount" id="value">95%</output>
+        </div>
+        <div class="file">
+          <button id="choose" disabled>选本地音频试听</button
+          ><span id="name">只在这台设备上播放</span
+          ><input type="file" accept="audio/*" hidden id="file" />
+        </div>
+        <p class="note" id="note">
+          试听用的是 AI 语音。实时通话会把麦克风声音发送给
+          OpenAI，按时长计费，每次最长 2 分钟。
+        </p>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="wool-app.js"></script>
+</html>

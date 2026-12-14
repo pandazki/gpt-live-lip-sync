@@ -1,0 +1,4 @@
+interface:
+  display_name: "制作会说话的角色"
+  short_description: "从一张角色图生成同画风的无嘴底图和六格嘴型，检查并导入播放器"
+  default_prompt: "请用 $make-lip-sync-character 把我的角色参考图做成可在 GPT Live Lip Sync 里试听的素材包。"

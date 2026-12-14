@@ -1,0 +1,369 @@
+import { Plush } from "./wool-stage.js";
+import { VoiceTrack } from "./wool-voice.js";
+const el = (id) => document.getElementById(id),
+  set = (id, msg) => {
+    if (el(id).textContent !== msg) el(id).textContent = msg;
+  };
+const options = ["sample", "chat", "live", "choose"];
+let actor,
+  run,
+  liveEnabled = false,
+  cheer = 0,
+  smile = false,
+  amount = 0.95,
+  last = 0,
+  prev = 0;
+const rest = { open: 0, level: 0, hiss: 0, wide: 0, round: 0 };
+const first = "我没生气。这眉毛是缝上去的，出厂设置。",
+  second = "嗯，你睡吧。我值夜班，负责把噩梦拦在门外。";
+const takes = {
+  juni: {
+    name: "Juni",
+    audio: ["juni-quick", "juni-voice"],
+    times: [4.34, 4.36, 9.23, 12.16],
+  },
+  coral: {
+    name: "Coral",
+    audio: ["coral-quick", "coral-voice"],
+    times: [4.7, 4.59, 9.86, 12.69],
+  },
+  harema: {
+    name: "Harema",
+    audio: ["harema-quick", "harema-voice"],
+    times: [4.65, 4.3, 8.8, 11.7],
+  },
+};
+const prompts = ["小岚，你干嘛老是皱着眉头啊？", "那我先睡了，你呢？"];
+// Read questions with an installed Mandarin voice when available.
+// The question track must never drive the character's mouth.
+window.speechSynthesis?.getVoices();
+function sayQuestion(r, index) {
+  const synth = window.speechSynthesis;
+  const voice = synth
+    ?.getVoices()
+    .find((v) => v.localService && /^zh[-_]CN/i.test(v.lang));
+  if (!voice) return;
+  const utterance = new SpeechSynthesisUtterance(prompts[index]);
+  utterance.lang = voice.lang;
+  utterance.voice = voice;
+  utterance.rate = 1.08;
+  synth.speak(utterance);
+  r.speaking = true;
+}
+let selection = "juni";
+const choices = [...document.querySelectorAll("[data-voice]")];
+for (const btn of choices)
+  btn.onclick = () => {
+    if (run?.kind === "live" || run?.kind === "choose") return;
+    if (run) stop();
+    selection = btn.dataset.voice;
+    choices.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    set("vname", takes[selection].name);
+    replay("sample");
+  };
+const note = el("note").textContent;
+
+const captions = (q, a) => {
+  set("question", q);
+  set("answer", a);
+};
+function buttons() {
+  document.body.classList.toggle("on", !!run);
+  for (const b of choices)
+    b.disabled = !actor || run?.kind === "live" || run?.kind === "choose";
+  for (const key of options) {
+    const active = run?.kind === key;
+    el(key).disabled =
+      !actor || (!!run && !active) || (key === "live" && !liveEnabled);
+    el(key).classList.toggle("active", active);
+    set(
+      key,
+      active
+        ? key === "live"
+          ? "结束通话"
+          : "■　停止"
+        : {
+            sample: "▶　试听声音",
+            chat: "播放对话",
+            live: liveEnabled ? "开始实时通话" : "实时通话未启用",
+            choose: "选本地音频试听",
+          }[key],
+    );
+  }
+}
+async function status() {
+  const data = await fetch("/status")
+    .then((r) => r.json())
+    .catch(() => ({}));
+  liveEnabled = !!data.live;
+  buttons();
+  set(
+    "note",
+    liveEnabled
+      ? note
+      : "本地试听无需密钥。需要实时通话时，在本机的 .env 文件中设置 OPENAI_API_KEY 后重启服务。",
+  );
+  return data;
+}
+function stop(message = "准备好了") {
+  const r = run;
+  if (!r) return;
+  run = null;
+  clearTimeout(r.timer);
+  if (r.speaking) window.speechSynthesis.cancel();
+  if (r.ws?.readyState === 1) r.ws.send("stop");
+  if (r.ws && r.ws.readyState < 2) r.ws.close();
+  r.stream?.getTracks().forEach((t) => t.stop());
+  r.ctx.close().catch(() => {});
+  set("state", message);
+  buttons();
+}
+function begin(kind) {
+  if (run) {
+    stop();
+    return;
+  }
+  const ctx = new AudioContext({
+    sampleRate: 24000,
+    latencyHint: "interactive",
+  });
+  ctx.resume();
+  run = { kind, ctx, track: new VoiceTrack(), at: Infinity, until: 0 };
+  set("state", "正在准备");
+  set("clock", "00:00");
+  buttons();
+  return run;
+}
+function schedule(r, buffer, at, level = 1, analyze = true) {
+  const node = r.ctx.createBufferSource(),
+    gain = r.ctx.createGain();
+  gain.gain.value = level;
+  node.buffer = buffer;
+  if (analyze) r.track.append(buffer.getChannelData(0), at, level);
+  node.connect(gain).connect(r.ctx.destination);
+  node.start(at);
+  return at + buffer.duration;
+}
+async function replay(kind, file) {
+  const r = begin(kind);
+  if (!r) return;
+  try {
+    const load = async (n) => {
+      const res = await fetch("./audio/" + n + ".wav");
+      if (!res.ok) throw Error("Missing audio");
+      const buf = await res.arrayBuffer();
+      return r.ctx.decodeAudioData(buf);
+    };
+    const files = takes[selection].audio;
+    const a = file
+      ? await r.ctx.decodeAudioData(await file.arrayBuffer())
+      : await load(files[kind === "sample" ? 0 : 1]);
+    if (r !== run) return;
+    if (a.duration > 120) throw Error("音频请控制在两分钟以内");
+    const gain = file ? 1 : 1.18;
+    // Analyze before scheduling so long files cannot delay the audio start.
+    r.track.append(a.getChannelData(0), 0, gain);
+    r.at = r.ctx.currentTime + 0.1;
+    r.track.origin = r.at;
+    schedule(r, a, r.at, gain, false);
+    if (file) {
+      captions("本地音频", file.name);
+      set("name", file.name);
+    }
+    set("state", file ? "本地试听" : "AI 语音回放");
+    r.timer = setTimeout(
+      () => {
+        if (run === r) stop("播放完毕");
+      },
+      a.duration * 1000 + 300,
+    );
+  } catch (e) {
+    if (run === r)
+      stop(e.message.startsWith("音频请") ? e.message : "音频无法播放");
+  }
+}
+async function live() {
+  const r = begin("live");
+  if (!r) return;
+  try {
+    const state = await status();
+    if (run !== r) return;
+    if (!state.live || state.active) {
+      stop(state.active ? "上一通还在结束，请稍后再试" : "本地授权过期");
+      return;
+    }
+    set("state", "等待麦克风授权");
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        autoGainControl: true,
+        noiseSuppression: true,
+      },
+    });
+    if (run !== r) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    r.stream = stream;
+    await r.ctx.audioWorklet.addModule("capture.js");
+    if (run !== r) return;
+    const mic = new AudioWorkletNode(r.ctx, "capture"),
+      mute = r.ctx.createGain();
+    mute.gain.value = 0;
+    r.ctx
+      .createMediaStreamSource(stream)
+      .connect(mic)
+      .connect(mute)
+      .connect(r.ctx.destination);
+    set("state", "正在连接");
+    const ws = (r.ws = new WebSocket(
+      "ws://" + location.host + "/live/" + selection,
+    ));
+    ws.binaryType = "arraybuffer";
+    mic.port.onmessage = ({ data }) => {
+      if (
+        r === run &&
+        Number.isFinite(r.at) &&
+        ws.readyState === 1 &&
+        ws.bufferedAmount < 65536
+      )
+        ws.send(data);
+    };
+    r.timer = setTimeout(() => {
+      if (run === r) stop("未能接通");
+    }, 17500);
+    const partial = {};
+    ws.onmessage = ({ data }) => {
+      if (r !== run) return;
+      if (typeof data === "string") {
+        const { type, value } = JSON.parse(data);
+        if (type === "ready") {
+          r.at = r.ctx.currentTime;
+          clearTimeout(r.timer);
+          set("state", "通话中");
+          captions("现在可以说话了", "我在听。");
+          r.timer = setTimeout(() => {
+            if (run === r) stop("已达两分钟");
+          }, 119000);
+        } else if (type === "in" || type === "out") {
+          const now = performance.now(),
+            line = partial[type];
+          const next = (
+            (line && now - line.at < 2100 ? line.text : "") + value
+          ).slice(-42);
+          partial[type] = { text: next, at: now };
+          set(type === "in" ? "question" : "answer", next);
+        } else if (type === "end") stop(value);
+        return;
+      }
+      const pcm = new Int16Array(data),
+        buffer = r.ctx.createBuffer(1, pcm.length, 24000);
+      buffer.copyToChannel(
+        Float32Array.from(pcm, (x) => x / 32768),
+        0,
+      );
+      let t = r.ctx.currentTime;
+      if (r.until < t + 0.012) r.until = t + 0.15;
+      r.until = schedule(r, buffer, r.until);
+    };
+    ws.onerror = ws.onclose = () => {
+      if (run === r) stop("连接已关闭");
+    };
+    stream.getAudioTracks()[0].onended = () => {
+      if (run === r) stop("麦克风已断开");
+    };
+  } catch (e) {
+    if (run === r)
+      stop(e.name === "NotAllowedError" ? "请授权麦克风" : "连接失败");
+  }
+}
+el("sample").onclick = () => replay("sample");
+el("chat").onclick = () => replay("chat");
+el("live").onclick = live;
+el("choose").onclick = () => {
+  if (run) stop();
+  else el("file").click();
+};
+el("file").onchange = () => {
+  const file = el("file").files[0];
+  if (file) replay("choose", file);
+  el("file").value = "";
+};
+el("amount").oninput = (e) => {
+  amount = e.target.value / 100;
+  set("value", e.target.value + "%");
+};
+el("mood").onclick = () => {
+  smile = !smile;
+  el("mood").setAttribute("aria-pressed", String(smile));
+  set("mood", smile ? "换回小臭脸" : "换个笑脸");
+};
+addEventListener("pagehide", () => stop());
+const bars = el("bars").getContext("2d"),
+  wave = new Array(90).fill(0);
+function loop(ms) {
+  requestAnimationFrame(loop);
+  const r = run,
+    dt = Math.min(0.08, (ms - last) / 1000);
+  last = ms;
+  if (!actor) return;
+  const time = r ? r.ctx.currentTime : 0;
+  const s = r ? r.track.sample(time) : rest;
+  cheer += (Number(smile) - cheer) * (1 - Math.exp(-dt / 0.078));
+  if (Math.abs(cheer - Number(smile)) < 0.001) cheer = Number(smile);
+  actor.paint(s, amount, cheer);
+  if (r && Number.isFinite(r.at)) {
+    const t = Math.max(0, time - r.at);
+    set(
+      "clock",
+      String(Math.floor(t / 60)).padStart(2, "0") +
+        ":" +
+        String(Math.floor(t % 60)).padStart(2, "0"),
+    );
+    const [split, one, ask, two] = takes[selection].times;
+    const reply = selection === "harema" ? second : second.slice(2);
+    if (r.kind === "sample") captions("", t < split ? first : reply);
+    if (r.kind === "chat") {
+      const i = Number(t >= ask),
+        listening = t < (i ? two : one);
+      if (i !== r.question) {
+        r.question = i;
+        if (listening) sayQuestion(r, i);
+      }
+      if (!listening && r.speaking) {
+        window.speechSynthesis.cancel();
+        r.speaking = false;
+      }
+      captions(prompts[i], listening ? "我在听。" : i ? reply : first);
+    }
+  }
+  if (ms - prev < 25) return;
+  prev = ms;
+  wave.shift();
+  wave.push(s.level);
+  bars.clearRect(0, 0, 900, 80);
+  wave.forEach((v, i) => {
+    let h = 5 + v * 62;
+    bars.fillStyle = v > 0.015 ? "#454c95" : "#c4c6d8";
+    bars.beginPath();
+    bars.roundRect(i * 10, (80 - h) / 2, 5, h, 3);
+    bars.fill();
+  });
+}
+async function boot() {
+  try {
+    actor = await Plush.create(el("actor"));
+    document.querySelector("h1").textContent = actor.rig.name;
+    document.title = actor.rig.name + " · GPT Live Lip Sync";
+    el("actor").setAttribute("aria-label", actor.rig.name);
+    await status();
+    set("state", "准备好了");
+    requestAnimationFrame(loop);
+  } catch (e) {
+    set("state", "素材载入失败");
+    set("answer", e.message);
+    console.error(e);
+  }
+}
+boot();

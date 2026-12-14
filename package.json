@@ -1,0 +1,21 @@
+{
+  "name": "gpt-live-lip-sync",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "description": "Real-time audio-driven lip sync for 2D mascots with Web Audio, WebGL and GPT-Live.",
+  "license": "MIT",
+  "repository": "github:pandazki/gpt-live-lip-sync",
+  "engines": {
+    "node": ">=22.9.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "character": "node .agents/skills/make-lip-sync-character/scripts/character.mjs"
+  },
+  "dependencies": {
+    "pngjs": "7.0.0",
+    "ws": "8.23.2"
+  }
+}
