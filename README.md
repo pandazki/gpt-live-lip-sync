@@ -6,6 +6,10 @@ https://github.com/user-attachments/assets/3e185f64-3dcd-47ed-a2c2-aa95390ede07
 
 [给小猫起名字 · 20 秒有声演示](https://github.com/pandazki/gpt-live-lip-sync/raw/refs/heads/main/docs/demo.mp4) · 对话为 AI 合成，两个角色都用 Juni 回答。
 
+## 口型一览
+
+![卷发女孩和毛绒星星的八张连续对话截图](docs/overview.png)
+
 ## 运行
 
 ```sh
