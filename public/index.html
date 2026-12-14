@@ -24,13 +24,24 @@
       </div>
       <div class="sceneswitch">
         <button
+          class="motion-toggle"
           id="motion"
           type="button"
           role="switch"
           aria-checked="false"
           hidden
         >
-          轻微头动<span aria-hidden="true"></span>
+          说话头动<span aria-hidden="true"></span>
+        </button>
+        <button
+          class="motion-toggle"
+          id="breathing"
+          type="button"
+          role="switch"
+          aria-checked="false"
+          hidden
+        >
+          待机呼吸<span aria-hidden="true"></span>
         </button>
         <button id="mood" aria-pressed="false">换个笑脸</button>
       </div>
@@ -68,9 +79,9 @@
             type="range"
             min="45"
             max="125"
-            value="95"
+            value="105"
             step="5"
-          /><output for="amount" id="value">95%</output>
+          /><output for="amount" id="value">105%</output>
         </div>
         <div class="file">
           <button id="choose" disabled>选本地音频试听</button

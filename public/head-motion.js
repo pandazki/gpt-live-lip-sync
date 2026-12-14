@@ -8,7 +8,7 @@ const ease = (t) =>
   t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (10 + t * (-15 + 6 * t));
 const neutral = Object.freeze({ pitch: 0, roll: 0 });
 const pulse = (t, rise, fall) =>
-  t < rise ? ease(t / rise) : 1 - ease((t - rise) / fall);
+  t < rise ? ease(t / rise) : ease((rise + fall - t) / fall);
 
 export class HeadMotion {
   constructor() {
@@ -59,13 +59,37 @@ export class HeadMotion {
     const event = this.events.findLast((e) => e.at <= seconds);
     if (!event) return neutral;
     const t = seconds - event.at;
-    if (t >= 1.48) return neutral;
+    if (t >= 1.65) return neutral;
     // A short dip and slower recovery. The small neck tilt settles last.
     const { turn, strength: k } = event;
     return {
-      pitch: k * (turn ? 1.18 : 0.75) * pulse(t, 0.32, 0.78),
-      roll: k * (turn ? 0.66 : -0.55) * pulse(t - 0.045, 0.48, 0.95),
+      pitch: k * (turn ? 1.9 : 1.21) * pulse(t, 0.4, 0.86),
+      roll: k * (turn ? 1.06 : -0.88) * pulse(t - 0.045, 0.55, 1.04),
     };
+  }
+}
+
+// One continuous respiratory cycle across idle, listening and speaking.
+// Speech changes only the depth of the breath. Keep its phase independent
+// of the audio clock, including across a new clip or a disconnected call.
+export class Breath {
+  phase = 0;
+  hold = 0;
+  drive = 0;
+  depth = 0;
+  advance(dt, speaking, enabled) {
+    const step = Math.min(0.08, Math.max(0, dt));
+    if (!enabled && this.depth === 0) return 0;
+    this.phase = (this.phase + step) % 4.65;
+    this.hold = speaking ? 0.62 : Math.max(0, this.hold - step);
+    const target = !enabled ? 0 : this.hold > 0 ? 0.12 : 1;
+    // Two stages keep the position and velocity continuous when the
+    // speaker changes. Don't inhale between adjacent syllables.
+    const response = 1 - Math.exp(-step / (target === 1 ? 0.42 : 0.33));
+    this.drive += response * (target - this.drive);
+    this.depth += response * (this.drive - this.depth);
+    if (!enabled && this.depth < 0.0004) this.depth = this.drive = 0;
+    return this.depth * pulse(this.phase, 1.73, 2.72);
   }
 }
 
@@ -74,11 +98,23 @@ export class HeadMotion {
 export class HeadPose {
   pitch = 0;
   roll = 0;
-  update(target, dt) {
+  breath = 0;
+  breathing = new Breath();
+  pitchGoal = 0;
+  rollGoal = 0;
+  update(target, dt, speaking = false, breathe = false) {
+    this.breath = this.breathing.advance(dt, speaking, breathe);
     const { pitch, roll } = target || neutral;
-    const k = 1 - Math.exp(-Math.max(0, dt) / (target ? 0.046 : 0.115));
-    this.pitch += k * (pitch - this.pitch);
-    this.roll += k * (roll - this.roll);
+    // Limit rotation speed even if a playback seek or an interrupted
+    // syllable changes the target pose instantly.
+    const step = Math.min(0.08, Math.max(0, dt));
+    const k = 1 - Math.exp(-step / 0.052);
+    const limit = (delta, rate) =>
+      Math.max(-rate * step, Math.min(rate * step, delta));
+    this.pitchGoal += limit(k * (pitch - this.pitchGoal), 8.6);
+    this.rollGoal += limit(k * (roll - this.rollGoal), 4.2);
+    this.pitch += k * (this.pitchGoal - this.pitch);
+    this.roll += k * (this.rollGoal - this.roll);
     if (Math.abs(this.pitch) < 0.0005 && !pitch) this.pitch = 0;
     if (Math.abs(this.roll) < 0.0005 && !roll) this.roll = 0;
     return this;

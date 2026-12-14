@@ -11,20 +11,26 @@ let actor,
   liveEnabled = false,
   cheer = 0,
   smile = false,
-  amount = 0.95,
+  amount = Number(el("amount").value) / 100,
   last = 0,
   prev = 0;
 const pose = new HeadPose();
-const motion = el("motion");
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-function enableMotion(value) {
-  motion.setAttribute("aria-checked", String(value));
+function motionSwitch(id) {
+  const button = el(id);
+  const on = () => button.getAttribute("aria-checked") === "true";
+  const set = (value) => button.setAttribute("aria-checked", String(value));
+  set(!reduceMotion.matches);
+  reduceMotion.addEventListener("change", (e) => set(!e.matches));
+  button.onclick = () => set(!on());
+  return on;
 }
-enableMotion(!reduceMotion.matches);
-reduceMotion.addEventListener("change", (e) => enableMotion(!e.matches));
-motion.onclick = () =>
-  enableMotion(motion.getAttribute("aria-checked") !== "true");
+const motion = motionSwitch("motion"),
+  breathing = motionSwitch("breathing");
 const rest = { open: 0, level: 0, hiss: 0, wide: 0, round: 0 };
+// Keep the last displayed mouth for a brief release on an abrupt stop.
+let expression = rest,
+  release = null;
 const takes = {
   juni: {
     name: "Juni",
@@ -144,6 +150,7 @@ async function status() {
 function stop(message = "准备好了") {
   const r = run;
   if (!r) return;
+  if (expression.level > 0) release = { from: expression, elapsed: 0 };
   run = null;
   clearTimeout(r.timer);
   if (r.speaking) window.speechSynthesis.cancel();
@@ -354,13 +361,28 @@ function loop(ms) {
   last = ms;
   if (!actor) return;
   const time = r ? r.ctx.currentTime : 0;
-  const s = r ? r.track.sample(time) : rest;
+  let s = r ? r.track.sample(time) : rest;
+  if (release) {
+    release.elapsed += dt;
+    const t = Math.min(1, release.elapsed / 0.13);
+    const blend = t * t * (3 - 2 * t);
+    const next = {};
+    for (const key of Object.keys(rest))
+      next[key] = release.from[key] * (1 - blend) + s[key] * blend;
+    s = next;
+    if (t === 1) release = null;
+  }
+  expression = s;
   cheer += (Number(smile) - cheer) * (1 - Math.exp(-dt / 0.078));
   if (Math.abs(cheer - Number(smile)) < 0.001) cheer = Number(smile);
-  const moving =
-    actor.present && motion.getAttribute("aria-checked") === "true";
+  const moving = actor.present && motion();
   const target = moving && r ? r.track.pose(time) : null;
-  actor.paint(s, amount, cheer, pose.update(target, dt));
+  actor.paint(
+    s,
+    amount,
+    cheer,
+    pose.update(target, dt, s.level > 0.06, !!actor.present && breathing()),
+  );
   if (r && Number.isFinite(r.at)) {
     const t = Math.max(0, time - r.at);
     set(
@@ -404,7 +426,7 @@ async function boot() {
     document.querySelector("h1").textContent = actor.rig.name;
     document.title = actor.rig.name + " · GPT Live Lip Sync";
     el("actor").setAttribute("aria-label", actor.rig.name);
-    motion.hidden = !actor.present;
+    el("motion").hidden = el("breathing").hidden = !actor.present;
     await status();
     set("state", "准备好了");
     requestAnimationFrame(loop);

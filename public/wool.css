@@ -88,7 +88,7 @@ main {
   gap: 8px;
   z-index: 1;
 }
-#motion,
+.motion-toggle,
 #mood {
   color: #424976;
   padding: 10px 20px;
@@ -286,10 +286,10 @@ output {
   .sceneswitch {
     bottom: 11px;
   }
-  #motion,
+  .motion-toggle,
   #mood {
     font-size: 12px;
-    padding: 6px 16px;
+    padding: 7px 10px;
   }
   .desk {
     padding: 22px 6vw;
@@ -369,12 +369,15 @@ output {
   }
 }
 
-#motion:not([hidden]) {
+.sceneswitch {
+  white-space: nowrap;
+}
+.motion-toggle:not([hidden]) {
   display: inline-flex;
   gap: 8px;
   align-items: center;
 }
-#motion span {
+.motion-toggle span {
   display: block;
   width: 26px;
   height: 16px;
@@ -382,7 +385,7 @@ output {
   background: #adb1c9;
   position: relative;
 }
-#motion span:after {
+.motion-toggle span:after {
   content: "";
   position: absolute;
   border-radius: 50%;
@@ -392,9 +395,22 @@ output {
   top: 2px;
   background: white;
 }
-#motion[aria-checked="true"] span {
+.motion-toggle[aria-checked="true"] span {
   background: var(--blue);
 }
-#motion[aria-checked="true"] span:after {
+.motion-toggle[aria-checked="true"] span:after {
   transform: translateX(10px);
+}
+
+@media (max-width: 380px) {
+  .sceneswitch {
+    gap: 4px;
+  }
+  .motion-toggle:not([hidden]) {
+    gap: 4px;
+  }
+  .motion-toggle,
+  #mood {
+    padding-inline: 7px;
+  }
 }

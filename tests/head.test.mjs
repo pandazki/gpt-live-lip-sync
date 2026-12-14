@@ -49,8 +49,8 @@ test("small smooth excursions settle even when interrupted", () => {
     max = 0;
   for (let i = 0; i < 1250; i++) {
     const { pitch, roll } = track.pose(i / 60);
-    assert.ok(pitch >= 0 && pitch <= 1.18 && Math.abs(roll) <= 0.66);
-    assert.ok(Math.abs(prev - pitch) < 0.12);
+    assert.ok(pitch >= 0 && pitch <= 1.9 && Math.abs(roll) <= 1.06);
+    assert.ok(Math.abs(prev - pitch) < 0.15);
     max = Math.max(max, pitch);
     prev = pitch;
   }
@@ -77,4 +77,69 @@ test("neck joint pins the shoulders and carries the mouth and eyes", () => {
   assert.throws(() =>
     validateRig({ ...rig, head: { ...rig.head, lockY: 240 } }, 1254, 1254),
   );
+});
+
+test("breathing leaves the face rigid, moves the shoulders and anchors the hem", () => {
+  const rig = JSON.parse(
+    readFileSync(
+      new URL("../public/characters/clay/character.json", import.meta.url),
+    ),
+  );
+  const { vertices, breathing } = headGrid(rig.head, 1254, 1254);
+  let shoulder = 0;
+  for (let i = 0; i < vertices.length; i += 4) {
+    const v = vertices[i + 1],
+      dx = breathing[i / 2],
+      dy = breathing[i / 2 + 1];
+    if (v <= 0.52) {
+      assert.ok(Math.abs(dx) < 1e-8);
+      assert.ok(Math.abs(dy + 0.0022) < 1e-7);
+    }
+    if (v === 1) assert.equal(Math.abs(dx) + Math.abs(dy), 0);
+    if (v > 0.65) shoulder = Math.max(shoulder, -dy);
+  }
+  assert.ok(shoulder > 0.006 && shoulder < 0.009);
+});
+test("idle breathing is independent of speech timestamps and fades without restarting", () => {
+  const pose = new HeadPose();
+  for (let i = 0; i < 100; i++)
+    assert.equal(pose.update(null, 1 / 60, false, false).breath, 0);
+  let last = 0,
+    idlePeak = 0,
+    speechPeak = 0;
+  for (let i = 0; i < 720; i++) {
+    const active = i >= 102 && i < 400;
+    const v = pose.update(null, 1 / 60, active && i % 12 !== 0, true).breath;
+    assert.ok(Math.abs(v - last) < 0.025);
+    if (i < 100) idlePeak = Math.max(idlePeak, v);
+    if (i > 240 && i < 400) speechPeak = Math.max(speechPeak, v);
+    assert.ok(v >= 0 && v <= 1);
+    last = v;
+  }
+  assert.ok(idlePeak > 0.85 && speechPeak < 0.14);
+  for (let i = 0; i < 270; i++) pose.update(null, 1 / 60, false, false);
+  assert.equal(pose.breath, 0);
+});
+test("seeks, pauses and mid-word stops cannot snap the head", () => {
+  for (const fps of [24, 30, 60, 120]) {
+    const pose = new HeadPose();
+    for (let i = 0; i < fps * 6; i++) {
+      const t = i / fps;
+      const aim =
+        t < 1
+          ? { pitch: 1.9, roll: 1.06 }
+          : t < 1.42
+            ? null
+            : t < 2.5
+              ? { pitch: 1.3, roll: -0.88 }
+              : null;
+      const { pitch, roll, breath } = pose;
+      pose.update(aim, 1 / fps, !!aim, t < 2.75);
+      assert.ok(Math.abs(pose.pitch - pitch) < 8.65 / fps);
+      assert.ok(Math.abs(pose.roll - roll) < 4.25 / fps);
+      assert.ok(Math.abs(pose.breath - breath) < 1.6 / fps);
+    }
+    assert.equal(pose.pitch, 0);
+    assert.equal(pose.roll, 0);
+  }
 });

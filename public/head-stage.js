@@ -2,7 +2,8 @@
 // in the same space as the artwork and the mouth, so the mouth cannot slide.
 export function headGrid(head, w, h, steps = 48) {
   const { pivotX, pivotY, depth, lockY } = head;
-  const vertices = [],
+  const breathing = [],
+    vertices = [],
     indices = [];
   for (let j = 0; j <= steps; j++)
     for (let i = 0; i <= steps; i++) {
@@ -23,6 +24,9 @@ export function headGrid(head, w, h, steps = 48) {
           ? 1
           : Math.min(1, Math.max(0, (lockY - v * h) / (lockY - pivotY)));
       vertices.push(u, v, z, a * a * (3 - 2 * a));
+      breathing.push(
+        ...inhaleOffset(u, v, pivotX / w, lockY == null ? null : lockY / h),
+      );
       if (i < steps && j < steps) {
         const k = j * (steps + 1) + i,
           l = k + steps + 1;
@@ -31,13 +35,40 @@ export function headGrid(head, w, h, steps = 48) {
     }
   return {
     vertices: new Float32Array(vertices),
+    breathing: new Float32Array(breathing),
     indices: new Uint16Array(indices),
   };
+}
+
+// Local offsets for the top of an inhale, in normalized image coordinates.
+// Above the neck the entire head gets the same small vertical displacement.
+// Below it, lift the shoulder line and expand the rib cage, tapering to a
+// fixed lower edge. The mascot has no torso and flexes near its outline.
+export function inhaleOffset(u, v, center, collar) {
+  const ramp = (a, b, x) => {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  const dx = u - center;
+  if (collar == null) {
+    const side = ramp(0.13, 0.4, Math.abs(dx));
+    const edge = 1 - ramp(0.48, 0.98, v);
+    return [dx * 0.005 * side * edge, -0.0046 * edge];
+  }
+  const chest = ramp(collar - 0.095, collar + 0.065, v);
+  const base = 1 - ramp(collar + 0.07, 1, v);
+  const shoulder = ramp(0.05, 0.27, Math.abs(dx));
+  return [
+    dx * 0.0075 * chest * base,
+    -(0.0022 + chest * (0.0039 + 0.0019 * shoulder)) * base,
+  ];
 }
 
 const vertex = `#version 300 es
 precision highp float;
 layout(location=0) in vec4 point;
+layout(location=1) in vec2 inhale;
+uniform float breath;
 uniform vec2 size, pivot, angle;
 out vec2 uv;
 void main() {
@@ -46,7 +77,7 @@ void main() {
   vec2 c=cos(angle),s=sin(angle);
   float y=c.x*p.y+s.x*p.z;
   vec2 rotated=vec2(c.y*p.x-s.y*y,s.y*p.x+c.y*y);
-  vec2 pos=uv+(rotated-p.xy)*point.w/size;
+  vec2 pos=uv+(rotated-p.xy)*point.w/size + breath*inhale;
   gl_Position=vec4(pos.x*2.-1.,1.-pos.y*2.,0.,1.);
 }`;
 const fragment = `#version 300 es
@@ -102,11 +133,15 @@ export function makeHead(gl, image, head, rect, lipWidth, lipHeight) {
   const w = image.width,
     h = image.height;
   gl.activeTexture(gl.TEXTURE1);
-  const { vertices, indices } = headGrid(head, w, h);
+  const { vertices, indices, breathing } = headGrid(head, w, h);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
   gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
   gl.enableVertexAttribArray(0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, breathing, gl.STATIC_DRAW);
+  gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(1);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
@@ -123,6 +158,7 @@ export function makeHead(gl, image, head, rect, lipWidth, lipHeight) {
     head.pivotY,
   );
   const angle = gl.getUniformLocation(program, "angle");
+  const breathAmount = gl.getUniformLocation(program, "breath");
   const rad = (Math.PI / 180) * (head.lockY == null ? 0.62 : 1);
   gl.uniform1i(gl.getUniformLocation(program, "art"), 1);
   gl.uniform1i(gl.getUniformLocation(program, "lips"), 2);
@@ -163,12 +199,22 @@ export function makeHead(gl, image, head, rect, lipWidth, lipHeight) {
     throw Error("Mouth framebuffer unavailable");
   gl.activeTexture(gl.TEXTURE0);
   let lastPitch = NaN,
-    lastRoll = NaN;
+    lastRoll = NaN,
+    lastBreath = NaN;
   return {
     framebuffer,
     present(pose, changed) {
-      const { pitch = 0, roll = 0 } = pose || {};
-      if (!changed && pitch === lastPitch && roll === lastRoll) return;
+      const { pitch = 0, roll = 0, breath = 0 } = pose || {};
+      // At rest, skip displacements smaller than a fraction of a pixel.
+      if (
+        !changed &&
+        pitch === lastPitch &&
+        roll === lastRoll &&
+        (breath === lastBreath ||
+          (breath > 0 && Math.abs(breath - lastBreath) < 0.004))
+      )
+        return;
+      lastBreath = breath;
       lastPitch = pitch;
       lastRoll = roll;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -176,6 +222,7 @@ export function makeHead(gl, image, head, rect, lipWidth, lipHeight) {
       gl.bindVertexArray(vao);
       gl.useProgram(program);
       gl.uniform2f(angle, pitch * rad, roll * rad);
+      gl.uniform1f(breathAmount, breath);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
     },
