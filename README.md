@@ -74,11 +74,22 @@ npm start
 
 ## 换角色
 
-在 Codex 里附上参考图，用 [`$make-lip-sync-character`](.agents/skills/make-lip-sync-character/SKILL.md) 制作无嘴底图和六个嘴型，按参考图标出眼睛、眉毛和配饰的位置。
+在 Codex 里打开仓库，附上参考图，把下面这段话发给[角色制作 Skill](.agents/skills/make-lip-sync-character/SKILL.md)。
 
-<p>
-  <img src="public/characters/clay/body.png" alt="卷发女孩的无嘴底图" width="36%">
-  <img src="public/characters/clay/mouths.png" alt="静止、抿嘴、半开、大开、圆口、微笑六种嘴型" width="58%">
-</p>
+> 用 `$make-lip-sync-character` 把这张图做成角色 `momo`。保留原画风，配好口型、头动、呼吸和眨眼。根据图里的眉毛、耳朵或配饰加上合适的动作。和星星用同一段声音试听，给我预览链接。
+
+![两行分别是女孩和星星。前三列展示无嘴底图、六格口型和按配置标出的动作区域，最后一列用同一段 Juni 录音驱动两个角色。](docs/character-kit.webp)
+
+每个角色只需在 `public/characters/<id>/` 下放三个文件。两个角色可以共用同一段[语音](public/audio/juni.wav)和同一套动作。
+
+| 文件 | 换图时要做什么 | 示例 |
+| --- | --- | --- |
+| `body.png` | 去掉嘴和嘴的投影，保留眼睛、眉毛和配饰 | [女孩](public/characters/clay/body.png) · [星星](public/characters/star/body.png) |
+| `mouths.png` | 按原画风做静止、抿嘴、半开、大开、圆口、微笑六格 | [女孩](public/characters/clay/mouths.png) · [星星](public/characters/star/mouths.png) |
+| `character.json` | 按新底图重测嘴的位置和宽度、头部转轴、[动作区域和挂点](.agents/skills/make-lip-sync-character/references/parts.md) | [女孩](public/characters/clay/character.json) · [星星](public/characters/star/character.json) |
+
+女孩用 `head.lockY` 让肩膀在点头时保持稳定。星星没有肩膀，可以省略这条线。两者共用 `swing`，女孩的挂点在两侧耳垂，星星的转轴在顶角根部。
+
+假设新角色的目录名是 `momo`，运行 `npm run character -- check momo` 检查素材。启动服务后，用 `/?character=momo` 单独预览，或用 `/?character=momo&with=star` 和星星同框。
 
 [MIT](LICENSE)
