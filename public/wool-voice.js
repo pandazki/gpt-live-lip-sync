@@ -1,3 +1,4 @@
+import { HeadMotion } from "./head-motion.js";
 // Streaming mono PCM, 24 kHz. All timestamps are seconds on the playback clock.
 const RATE = 24000,
   HOP = 240,
@@ -98,7 +99,7 @@ class Meter {
       level *
       (1 - hiss * 0.84) *
       (0.34 + 0.54 * resonant + 0.17 * round + 0.1 * wide);
-    return { open: cut(open), round, wide, level, hiss };
+    return { open: cut(open), round, wide, level, hiss, db };
   }
 }
 export class VoiceTrack {
@@ -106,6 +107,7 @@ export class VoiceTrack {
     this.meter = new Meter();
     this.frames = [];
     this.origin = null;
+    this.head = new HeadMotion();
     this.count = 0;
   }
   append(pcm, at, gain = 1) {
@@ -122,10 +124,14 @@ export class VoiceTrack {
       this.count += n;
       if (m.filled === SIZE) {
         this.frames.push(m.extract());
+        this.head.observe(this.frames);
         m.wave.copyWithin(0, HOP);
         m.filled = SIZE - HOP;
       }
     }
+  }
+  pose(at) {
+    return this.head.pose(at - this.origin);
   }
   sample(at) {
     if (this.origin === null || at < this.origin - 0.065) return restful;

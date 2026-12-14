@@ -5,5 +5,11 @@
     "y": 605,
     "width": 79,
     "profile": "thin"
+  },
+  "head": {
+    "pivotX": 618,
+    "pivotY": 662,
+    "depth": 218,
+    "lockY": 812
   }
 }

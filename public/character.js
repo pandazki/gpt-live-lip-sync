@@ -17,6 +17,21 @@ export function validateRig(rig, width, height) {
     y > height - 0.43 * size
   )
     throw Error("The mouth needs more room around the anchor.");
+  if (rig.head != null) {
+    const { pivotX, pivotY, depth, lockY } = rig.head;
+    if (
+      ![pivotX, pivotY, depth].every(Number.isFinite) ||
+      pivotX < 0 ||
+      pivotX > width ||
+      pivotY < 0 ||
+      pivotY > height ||
+      depth <= 0 ||
+      depth > width ||
+      (lockY != null &&
+        (!Number.isFinite(lockY) || lockY <= pivotY || lockY > height))
+    )
+      throw Error("Check the head pivot, depth and shoulder line.");
+  }
   return rig;
 }
 export function rigId(text) {

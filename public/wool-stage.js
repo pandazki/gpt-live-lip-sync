@@ -1,3 +1,4 @@
+import { makeHead, compileProgram } from "./head-stage.js";
 import { validateRig, rigId, tracePatch, cells } from "./character.js";
 const clamp = (x) => Math.min(1, Math.max(0, x));
 const ease = (x) => {
@@ -83,10 +84,11 @@ function buildPatches(atlas, dimensions) {
   }
   return profiles;
 }
-function makeMesh(atlas, patches) {
-  const surface = canvas(width, height);
+function makeMesh(atlas, patches, stage) {
+  const surface = stage?.target ?? canvas(width, height);
   const gl = surface.getContext("webgl2", {
-    antialias: true,
+    antialias: !stage,
+    depth: false,
     alpha: true,
     premultipliedAlpha: true,
     preserveDrawingBuffer: true,
@@ -162,22 +164,9 @@ function makeMesh(atlas, patches) {
   float light=.905+.155*max(0.,dot(normal,normalize(vec3(-.36,-.58,.85))));
   color=vec4(fabric.rgb*light,fabric.a);
  }`;
-  const program = gl.createProgram();
-  for (const [type, text] of [
-    [gl.VERTEX_SHADER, vert],
-    [gl.FRAGMENT_SHADER, frag],
-  ]) {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, text);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
-      throw Error(gl.getShaderInfoLog(shader));
-    gl.attachShader(program, shader);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS))
-    throw Error(gl.getProgramInfoLog(program));
-  gl.useProgram(program);
+  const program = compileProgram(gl, vert, frag);
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, mesh, gl.STATIC_DRAW);
   for (let i = 0; i < 7; i++) {
@@ -211,9 +200,19 @@ function makeMesh(atlas, patches) {
     weights = at("weights[0]"),
     pressure = at("pressure"),
     lift = at("lift");
+  const head = stage
+    ? makeHead(gl, stage.star, stage.head, stage.rect, width, height)
+    : null;
   return {
     name: "mesh",
+    present: head?.present,
     draw(f) {
+      if (head) {
+        gl.useProgram(program);
+        gl.bindVertexArray(vao);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, head.framebuffer);
+        gl.viewport(0, 0, width, height);
+      }
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform1fv(weights, f.weights);
@@ -295,40 +294,61 @@ export class Plush {
 
     const sizes = rig.mouth.profile === "thin" ? thinSizes : plushSizes;
     const patches = buildPatches(sheet, sizes);
-    let artist;
-    try {
-      artist = makeMesh(sheet, patches);
-    } catch (e) {
-      console.warn(e);
-      artist = makeSprite(sheet, patches, sizes);
-    }
-    return new Plush(target, star, artist, rig);
-  }
-  constructor(target, star, artist, rig) {
-    this.rig = rig;
     target.width = star.width;
     target.height = star.height;
+    const { x: cx, y: cy, width: restWidth } = rig.mouth;
+    const scale = restWidth / sizes[0][0];
+    const w = Math.round(width * scale),
+      h = Math.round(height * scale);
+    const rect = {
+      x: Math.round(cx - w / 2),
+      y: Math.round(cy - h / 2),
+      w,
+      h,
+      scale,
+    };
+    let artist;
+    try {
+      const stage = rig.head ? { target, star, head: rig.head, rect } : null;
+      artist = makeMesh(sheet, patches, stage);
+    } catch (e) {
+      console.warn(e);
+      if (rig.head && !target.getContext("2d")) {
+        const replacement = target.cloneNode(false);
+        target.replaceWith(replacement);
+        target = replacement;
+      }
+      artist = makeSprite(sheet, patches, sizes);
+    }
+    return new Plush(target, star, artist, rig, rect);
+  }
+  constructor(target, star, artist, rig, rect) {
+    this.rig = rig;
     this.artist = artist;
     this.star = star;
     this.target = target;
-    this.ctx = target.getContext("2d");
-    this.poses = new Map();
-    this.ctx.drawImage(star, 0, 0);
+    this.rect = rect;
+    this.present = artist.present;
+    if (!this.present) {
+      this.ctx = target.getContext("2d");
+      this.poses = new Map();
+      this.ctx.drawImage(star, 0, 0);
+    }
     this.paint({ open: 0, round: 0, wide: 0, level: 0, hiss: 0 });
   }
-  paint(s, amount = 1, cheer = 0) {
+  paint(s, amount = 1, cheer = 0, pose = null) {
     const f = articulate(s, amount, cheer);
     const rest = f.weights[0] > 0.99999 ? 0 : f.weights[5] > 0.99999 ? 5 : null;
-    if (rest !== null && this.idle === rest) return;
+    const changed = rest === null || rest !== this.idle;
     this.idle = rest;
+    if (this.present) {
+      if (changed) this.artist.draw(f);
+      this.present(pose, changed);
+      return;
+    }
+    if (!changed) return;
     const g = this.ctx;
-    // Draw both elements at the same native sampling density before display.
-    const { x: cx, y: cy, width: restWidth } = this.rig.mouth;
-    const scale = restWidth / plushSizes[0][0];
-    const w = Math.round(width * scale),
-      h = Math.round(height * scale);
-    const x = Math.round(cx - w / 2),
-      y = Math.round(cy - h / 2);
+    const { x, y, w, h, scale } = this.rect;
     if (this.poses.has(rest)) {
       g.putImageData(this.poses.get(rest), x, y);
       return;

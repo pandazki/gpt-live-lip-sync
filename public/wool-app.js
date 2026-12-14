@@ -1,3 +1,4 @@
+import { HeadPose } from "./head-motion.js";
 import { Plush } from "./wool-stage.js";
 import { VoiceTrack } from "./wool-voice.js";
 const el = (id) => document.getElementById(id),
@@ -13,37 +14,72 @@ let actor,
   amount = 0.95,
   last = 0,
   prev = 0;
+const pose = new HeadPose();
+const motion = el("motion");
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+function enableMotion(value) {
+  motion.setAttribute("aria-checked", String(value));
+}
+enableMotion(!reduceMotion.matches);
+reduceMotion.addEventListener("change", (e) => enableMotion(!e.matches));
+motion.onclick = () =>
+  enableMotion(motion.getAttribute("aria-checked") !== "true");
 const rest = { open: 0, level: 0, hiss: 0, wide: 0, round: 0 };
-const first = "我没生气。这眉毛是缝上去的，出厂设置。",
-  second = "嗯，你睡吧。我值夜班，负责把噩梦拦在门外。";
 const takes = {
   juni: {
     name: "Juni",
-    audio: ["juni-quick", "juni-voice"],
-    times: [4.34, 4.36, 9.23, 12.16],
+    friend: "friend",
+    previewAt: 10.3,
+    lines: [
+      [
+        0,
+        3.97,
+        "哎，我昨天领养了只小猫，你帮我起个名呗。",
+        "行啊，它长什么样啊？",
+      ],
+      [
+        6.34,
+        10.6,
+        "全身都是白的，就脑袋顶上有一小撮黑毛。",
+        "嗯……那叫芝麻怎么样？",
+      ],
+      [12.7, 15.1, "可我家狗就叫芝麻呀。", "哈，那就叫汤圆呗。"],
+      [17.62, 17.62, "可我家狗就叫芝麻呀。", "芝麻，汤圆，正好一对儿。"],
+    ],
   },
   coral: {
     name: "Coral",
-    audio: ["coral-quick", "coral-voice"],
-    times: [4.7, 4.59, 9.86, 12.69],
+    lines: [
+      [
+        0,
+        4,
+        "今天忙了一天，能夸我两句吗？",
+        "当然可以呀，你已经很努力了。今天的你也超级值得被夸。",
+      ],
+    ],
   },
   harema: {
     name: "Harema",
-    audio: ["harema-quick", "harema-voice"],
-    times: [4.65, 4.3, 8.8, 11.7],
+    lines: [
+      [
+        0,
+        4,
+        "今天忙了一天，能鼓励我一下吗？",
+        "当然啦，你已经做得很好了。现在只要放轻松就好。",
+      ],
+    ],
   },
 };
-const prompts = ["小岚，你干嘛老是皱着眉头啊？", "那我先睡了，你呢？"];
-// Read questions with an installed Mandarin voice when available.
-// The question track must never drive the character's mouth.
+// Other examples can use an installed Mandarin voice for the opening line.
+// Only the character's track drives the mouth and head.
 window.speechSynthesis?.getVoices();
-function sayQuestion(r, index) {
+function sayQuestion(r, line) {
   const synth = window.speechSynthesis;
   const voice = synth
     ?.getVoices()
     .find((v) => v.localService && /^zh[-_]CN/i.test(v.lang));
   if (!voice) return;
-  const utterance = new SpeechSynthesisUtterance(prompts[index]);
+  const utterance = new SpeechSynthesisUtterance(line);
   utterance.lang = voice.lang;
   utterance.voice = voice;
   utterance.rate = 1.08;
@@ -134,15 +170,15 @@ function begin(kind) {
   buttons();
   return run;
 }
-function schedule(r, buffer, at, level = 1, analyze = true) {
+function schedule(r, buffer, at, level = 1, analyze = true, offset = 0) {
   const node = r.ctx.createBufferSource(),
     gain = r.ctx.createGain();
   gain.gain.value = level;
   node.buffer = buffer;
   if (analyze) r.track.append(buffer.getChannelData(0), at, level);
   node.connect(gain).connect(r.ctx.destination);
-  node.start(at);
-  return at + buffer.duration;
+  node.start(at, offset);
+  return at + buffer.duration - offset;
 }
 async function replay(kind, file) {
   const r = begin(kind);
@@ -154,18 +190,27 @@ async function replay(kind, file) {
       const buf = await res.arrayBuffer();
       return r.ctx.decodeAudioData(buf);
     };
-    const files = takes[selection].audio;
-    const a = file
-      ? await r.ctx.decodeAudioData(await file.arrayBuffer())
-      : await load(files[kind === "sample" ? 0 : 1]);
+    const take = takes[selection];
+    const [a, friend] = file
+      ? [await r.ctx.decodeAudioData(await file.arrayBuffer())]
+      : await Promise.all([
+          load(selection),
+          take.friend ? load(take.friend) : null,
+        ]);
     if (r !== run) return;
     if (a.duration > 120) throw Error("音频请控制在两分钟以内");
-    const gain = file ? 1 : 1.18;
-    // Analyze before scheduling so long files cannot delay the audio start.
+    const gain = file ? 1 : 1.1;
+    const offset = kind === "sample" ? take.previewAt || 0 : 0;
+    const delay = kind === "chat" && !friend ? take.lines[0][1] : 0;
+    // Analyze the complete response track so seeking to the preview preserves timing.
     r.track.append(a.getChannelData(0), 0, gain);
     r.at = r.ctx.currentTime + 0.1;
-    r.track.origin = r.at;
-    schedule(r, a, r.at, gain, false);
+    r.track.origin = r.at + delay - offset;
+    r.take = take;
+    r.offset = offset;
+    schedule(r, a, r.at + delay, gain, false, offset);
+    if (friend) schedule(r, friend, r.at, gain, false, offset);
+    if (delay) sayQuestion(r, take.lines[0][2]);
     if (file) {
       captions("本地音频", file.name);
       set("name", file.name);
@@ -175,7 +220,7 @@ async function replay(kind, file) {
       () => {
         if (run === r) stop("播放完毕");
       },
-      a.duration * 1000 + 300,
+      (a.duration - offset + delay) * 1000 + 300,
     );
   } catch (e) {
     if (run === r)
@@ -312,7 +357,10 @@ function loop(ms) {
   const s = r ? r.track.sample(time) : rest;
   cheer += (Number(smile) - cheer) * (1 - Math.exp(-dt / 0.078));
   if (Math.abs(cheer - Number(smile)) < 0.001) cheer = Number(smile);
-  actor.paint(s, amount, cheer);
+  const moving =
+    actor.present && motion.getAttribute("aria-checked") === "true";
+  const target = moving && r ? r.track.pose(time) : null;
+  actor.paint(s, amount, cheer, pose.update(target, dt));
   if (r && Number.isFinite(r.at)) {
     const t = Math.max(0, time - r.at);
     set(
@@ -321,21 +369,20 @@ function loop(ms) {
         ":" +
         String(Math.floor(t % 60)).padStart(2, "0"),
     );
-    const [split, one, ask, two] = takes[selection].times;
-    const reply = selection === "harema" ? second : second.slice(2);
-    if (r.kind === "sample") captions("", t < split ? first : reply);
-    if (r.kind === "chat") {
-      const i = Number(t >= ask),
-        listening = t < (i ? two : one);
-      if (i !== r.question) {
-        r.question = i;
-        if (listening) sayQuestion(r, i);
-      }
+    if (r.kind === "chat" || r.kind === "sample") {
+      const position = t + r.offset;
+      const lines = r.take.lines;
+      const line = lines.findLast((l) => l[0] <= position) || lines[0];
+      const listening =
+        position < line[1] && (r.kind === "chat" || r.take.friend);
       if (!listening && r.speaking) {
         window.speechSynthesis.cancel();
         r.speaking = false;
       }
-      captions(prompts[i], listening ? "我在听。" : i ? reply : first);
+      captions(
+        r.offset && line === lines[1] ? "给小猫起个名字？" : line[2],
+        listening ? "我在听。" : line[3],
+      );
     }
   }
   if (ms - prev < 25) return;
@@ -357,6 +404,7 @@ async function boot() {
     document.querySelector("h1").textContent = actor.rig.name;
     document.title = actor.rig.name + " · GPT Live Lip Sync";
     el("actor").setAttribute("aria-label", actor.rig.name);
+    motion.hidden = !actor.present;
     await status();
     set("state", "准备好了");
     requestAnimationFrame(loop);

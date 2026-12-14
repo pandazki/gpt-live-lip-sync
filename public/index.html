@@ -23,6 +23,15 @@
         ></canvas>
       </div>
       <div class="sceneswitch">
+        <button
+          id="motion"
+          type="button"
+          role="switch"
+          aria-checked="false"
+          hidden
+        >
+          轻微头动<span aria-hidden="true"></span>
+        </button>
         <button id="mood" aria-pressed="false">换个笑脸</button>
       </div>
     </section>
@@ -33,15 +42,15 @@
             <path d="M2 10v8m7-13v18m7-21v24m7-19v14m7-11v8" /></svg
           ><span id="vname">Juni</span> <b>·</b> GPT-Live 1.1
         </div>
-        <h1>星星值夜班</h1>
+        <h1>毛绒星星</h1>
         <div class="voices" role="group" aria-label="选择音色">
           <button data-voice="juni" aria-pressed="true">Juni · 首选</button
           ><button data-voice="coral" aria-pressed="false">Coral</button
           ><button data-voice="harema" aria-pressed="false">Harema</button>
         </div>
         <div class="dialogue" aria-live="polite">
-          <p id="question"></p>
-          <p id="answer">我没生气。这眉毛是缝上去的，出厂设置。</p>
+          <p id="question">给小猫起个名字？</p>
+          <p id="answer">嗯……那叫芝麻怎么样？</p>
         </div>
         <div class="sound">
           <canvas id="bars" width="900" height="80"></canvas

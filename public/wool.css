@@ -85,8 +85,10 @@ main {
 }
 .sceneswitch {
   bottom: 28px;
+  gap: 8px;
   z-index: 1;
 }
+#motion,
 #mood {
   color: #424976;
   padding: 10px 20px;
@@ -284,6 +286,7 @@ output {
   .sceneswitch {
     bottom: 11px;
   }
+  #motion,
   #mood {
     font-size: 12px;
     padding: 6px 16px;
@@ -364,4 +367,34 @@ output {
   .dialogue {
     min-height: 70px;
   }
+}
+
+#motion:not([hidden]) {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+#motion span {
+  display: block;
+  width: 26px;
+  height: 16px;
+  border-radius: 14px;
+  background: #adb1c9;
+  position: relative;
+}
+#motion span:after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+  left: 2px;
+  top: 2px;
+  background: white;
+}
+#motion[aria-checked="true"] span {
+  background: var(--blue);
+}
+#motion[aria-checked="true"] span:after {
+  transform: translateX(10px);
 }
