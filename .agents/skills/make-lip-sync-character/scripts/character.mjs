@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile, stat, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PNG } from "pngjs";
+import { makeRig } from "./rig.mjs";
 import {
   cells,
   rigId,
@@ -15,7 +16,9 @@ const library = fileURLToPath(
 );
 const side = 512;
 const usage = `npm run character -- check <id>
-npm run character -- add <id> <body.png> <mouths.png|patch-folder> <x> <y> <width> "<name>"`;
+npm run character -- add <id> <body.png> <mouths.png|patch-folder> <x> <y> <width> "<name>"
+  [--profile thin|plush] [--head <pivotX> <pivotY> <depth> [--lock-y <shoulderY>]]
+Omit --head for a fixed portrait. Set --lock-y for a torso, or omit it for a floating mascot.`;
 
 async function readPNG(path, kind) {
   const bytes = await readFile(path);
@@ -118,18 +121,33 @@ function check(body, sheet, rig) {
 }
 
 async function main(args) {
-  const [command, id, bodyPath, atlasPath, x, y, width, name] = args;
+  if (args.length === 1 && ["-h", "--help"].includes(args[0]))
+    return console.log(usage);
+  const [command, id, bodyPath, atlasPath, x, y, width, name, ...options] =
+    args;
   const adding = command === "add";
-  if (adding ? args.length !== 8 : command !== "check" || args.length !== 2)
+  if (adding ? args.length < 8 : command !== "check" || args.length !== 2)
     throw Error(usage);
   const dir = join(library, rigId(id));
   const rigFile = join(dir, "character.json");
   const rig = adding
-    ? { name, mouth: { x: Number(x), y: Number(y), width: Number(width) } }
+    ? makeRig(name, x, y, width, options)
     : JSON.parse(await readFile(rigFile, "utf8"));
   const body = await readPNG(adding ? bodyPath : join(dir, "body.png"), "body");
   const sheet = await atlas(adding ? atlasPath : join(dir, "mouths.png"));
   check(body, sheet, rig);
+  const mode = !rig.head
+    ? "mouth only"
+    : rig.head.lockY == null
+      ? "mascot"
+      : "portrait";
+  console.log(
+    "Profile " +
+      (rig.mouth.profile || "plush") +
+      " · " +
+      mode +
+      (rig.head ? " · speech gestures + breathing" : ""),
+  );
   if (adding) {
     try {
       await mkdir(dir);

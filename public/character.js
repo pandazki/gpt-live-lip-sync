@@ -17,6 +17,11 @@ export function validateRig(rig, width, height) {
     y > height - 0.43 * size
   )
     throw Error("The mouth needs more room around the anchor.");
+  if (
+    rig.mouth.profile !== undefined &&
+    !["thin", "plush"].includes(rig.mouth.profile)
+  )
+    throw Error("Unknown mouth profile. Choose thin or plush.");
   if (rig.head != null) {
     const { pivotX, pivotY, depth, lockY } = rig.head;
     if (
