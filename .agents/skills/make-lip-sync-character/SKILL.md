@@ -24,6 +24,8 @@ description: Create or fix a custom 2D mascot for gpt-live-lip-sync from a refer
 
 ## 3. 放到脸上
 
+对于细线嘴角色，导入后在新角色的 `character.json` 中给 `mouth` 添加 `"profile": "thin"`，参考 `public/characters/clay/character.json`。毛绒贴片保留默认比例。
+
 在最终底图的原始像素坐标中测量静止嘴的中心 x、y 和可见宽度。左上角为原点，向下为正。参考图有裁边时按眼距和眼睛中点换算，避免直接复制旧坐标。不要把原嘴在图集里的位置当作脸上的位置。
 
 先安装依赖，再在项目根目录执行。下面的数字仅适用于例子，按实际测量替换。最后一个参数是页面标题。若用分图，把 `work/mochi/mouths.png` 换成 `work/mochi/patches`。

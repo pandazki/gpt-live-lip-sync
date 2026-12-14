@@ -2,18 +2,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { validateRig, rigId, tracePatch } from "../public/character.js";
-test("the bundled character passes the import checks", () => {
-  const status = execFileSync(
-    process.execPath,
-    [
-      ".agents/skills/make-lip-sync-character/scripts/character.mjs",
-      "check",
-      "star",
-    ],
-    { encoding: "utf8" },
-  );
-  assert.match(status, /rest .*smile /);
-});
+for (const id of ["star", "clay"])
+  test(`the ${id} character passes the import checks`, () => {
+    const status = execFileSync(
+      process.execPath,
+      [
+        ".agents/skills/make-lip-sync-character/scripts/character.mjs",
+        "check",
+        id,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.match(status, /rest .*smile /);
+  });
 test("character names are safe single path segments", () => {
   assert.equal(rigId("cocoa-2"), "cocoa-2");
   for (const v of [

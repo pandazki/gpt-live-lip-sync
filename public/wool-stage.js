@@ -17,7 +17,7 @@ const image = async (src) => {
 };
 const canvas = (w, h) =>
   Object.assign(document.createElement("canvas"), { width: w, height: h });
-const dimensions = [
+const plushSizes = [
   [204, 83],
   [206, 59],
   [176, 87],
@@ -25,9 +25,18 @@ const dimensions = [
   [106, 112],
   [195, 77],
 ];
+// The closed mouth sets the reference width for both profiles.
+const thinSizes = [
+  [204, 41],
+  [183, 21],
+  [178, 66],
+  [198, 101],
+  [100, 91],
+  [211, 55],
+];
 // Trace the outer nap of each patch. Six measured profiles share the
 // same vertex topology, so each cushion can bend without double edges.
-function buildPatches(atlas) {
+function buildPatches(atlas, dimensions) {
   const g = canvas(atlas.width, atlas.height).getContext("2d", {
     willReadFrequently: true,
   });
@@ -215,7 +224,7 @@ function makeMesh(atlas, patches) {
     },
   };
 }
-function makeSprite(atlas, patches) {
+function makeSprite(atlas, patches, dimensions) {
   const s = canvas(width, height),
     ctx = s.getContext("2d");
   let chosen = 0;
@@ -284,13 +293,14 @@ export class Plush {
     if (sheet.width !== 1536 || sheet.height !== 1024)
       throw Error("The mouth atlas must be 1536 × 1024.");
 
-    const patches = buildPatches(sheet);
+    const sizes = rig.mouth.profile === "thin" ? thinSizes : plushSizes;
+    const patches = buildPatches(sheet, sizes);
     let artist;
     try {
       artist = makeMesh(sheet, patches);
     } catch (e) {
       console.warn(e);
-      artist = makeSprite(sheet, patches);
+      artist = makeSprite(sheet, patches, sizes);
     }
     return new Plush(target, star, artist, rig);
   }
@@ -314,7 +324,7 @@ export class Plush {
     const g = this.ctx;
     // Draw both elements at the same native sampling density before display.
     const { x: cx, y: cy, width: restWidth } = this.rig.mouth;
-    const scale = restWidth / dimensions[0][0];
+    const scale = restWidth / plushSizes[0][0];
     const w = Math.round(width * scale),
       h = Math.round(height * scale);
     const x = Math.round(cx - w / 2),
