@@ -3,6 +3,8 @@
 const QUIET = 38,
   WINDOW = 98,
   COOLDOWN = 525;
+// Scale the gesture, keeping cue detection, timing and speed limits independent.
+const SPEECH_ANGLE_GAIN = 1.12;
 const voiced = (f) => f && f.level > 0.3 && f.hiss < 0.55 && f.db > -41;
 const ease = (t) =>
   t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (10 + t * (-15 + 6 * t));
@@ -61,7 +63,8 @@ export class HeadMotion {
     const t = seconds - event.at;
     if (t >= 1.65) return neutral;
     // A short dip and slower recovery. The small neck tilt settles last.
-    const { turn, strength: k } = event;
+    const { turn, strength } = event;
+    const k = strength * SPEECH_ANGLE_GAIN;
     return {
       pitch: k * (turn ? 1.9 : 1.21) * pulse(t, 0.4, 0.86),
       roll: k * (turn ? 1.06 : -0.88) * pulse(t - 0.045, 0.55, 1.04),

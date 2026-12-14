@@ -48,13 +48,18 @@ test("small smooth excursions settle even when interrupted", () => {
   let prev = 0,
     max = 0;
   for (let i = 0; i < 1250; i++) {
-    const { pitch, roll } = track.pose(i / 60);
-    assert.ok(pitch >= 0 && pitch <= 1.9 && Math.abs(roll) <= 1.06);
+    const target = track.pose(i / 60);
+    assert.ok(
+      target.pitch >= 0 &&
+        target.pitch <= 2.13 &&
+        Math.abs(target.roll) <= 1.19,
+    );
+    const { pitch } = state.update(target, 1 / 60);
     assert.ok(Math.abs(prev - pitch) < 0.15);
     max = Math.max(max, pitch);
     prev = pitch;
   }
-  assert.ok(max > 0);
+  assert.ok(max > 1.95 && max <= 2.13);
   for (let i = 0; i < 60; i++) state.update({ pitch: 1, roll: 0.5 }, 1 / 60);
   assert.ok(state.update(null, 1 / 60).pitch > 0.8);
   for (let i = 0; i < 60; i++) state.update(null, 1 / 60);
@@ -127,11 +132,11 @@ test("seeks, pauses and mid-word stops cannot snap the head", () => {
       const t = i / fps;
       const aim =
         t < 1
-          ? { pitch: 1.9, roll: 1.06 }
+          ? { pitch: 2.13, roll: 1.19 }
           : t < 1.42
             ? null
             : t < 2.5
-              ? { pitch: 1.3, roll: -0.88 }
+              ? { pitch: 1.36, roll: -0.99 }
               : null;
       const { pitch, roll, breath } = pose;
       pose.update(aim, 1 / fps, !!aim, t < 2.75);
