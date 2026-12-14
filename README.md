@@ -2,9 +2,9 @@
 
 在浏览器里用声音驱动 2D 角色的口型。支持本地音频和 GPT-Live 1.1 实时通话。
 
-https://github.com/user-attachments/assets/3e185f64-3dcd-47ed-a2c2-aa95390ede07
+https://github.com/user-attachments/assets/83a57d73-1d0e-4702-8403-ce24eb03ae50
 
-[给小猫起名字 · 20 秒有声演示](https://github.com/pandazki/gpt-live-lip-sync/raw/refs/heads/main/docs/demo.mp4) · 对话为 AI 合成，两个角色都用 Juni 回答。
+[小岚和星星 · 21 秒有声演示](https://github.com/pandazki/gpt-live-lip-sync/raw/refs/heads/main/docs/demo.mp4) · Kokoro 配音，浏览器实时驱动口型。角色切换经过剪辑，微笑由脚本触发。
 
 ## 口型一览
 
